@@ -1,0 +1,58 @@
+{
+  "name": "goatcode-cli",
+  "version": "3.5.0",
+  "description": "Every provider. One terminal. Agentic coding CLI with MCP, skills and plugins.",
+  "bin": {
+    "goat": "npm-package/bin/goat.js"
+  },
+  "files": [
+    "npm-package/bin/goat.js",
+    "npm-package/scripts/install-binary.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "bun": ">=1.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arhan-w/GoatCode.git"
+  },
+  "keywords": [
+    "cli",
+    "ai",
+    "coding-agent",
+    "agent",
+    "terminal",
+    "mcp",
+    "bun",
+    "llm"
+  ],
+  "scripts": {
+    "postinstall": "node ./npm-package/scripts/install-binary.js",
+    "test": "node ./npm-package/bin/goat.js --version"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "@types/react": "^19.2.18",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@types/express": "^5.0.6",
+    "express": "^5.2.1",
+    "ink": "^7.1.1",
+    "ink-text-input": "^6.0.0",
+    "marked": "^18.0.12",
+    "marked-terminal": "^7.3.0",
+    "monaco-editor": "0.52.2",
+    "react": "^19.2.8",
+    "react-devtools-core": "^7.0.1",
+    "tree-sitter-wasms": "^0.1.13",
+    "web-tree-sitter": "0.25.6",
+    "zod": "^4.5.4"
+  },
+  "bun": {
+    "tsconfig": "tsconfig.json"
+  }
+}

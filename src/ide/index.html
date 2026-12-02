@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ibex · GoatCode IDE</title>
+<style>
+:root{
+  --bg:#090a0f; --panel:#12141c; --panel2:#181b25; --panel3:#212534;
+  --line:#242836; --line2:#32374a;
+  --text:#e8eaf2; --dim:#8b93a7; --faint:#5c6478;
+  --accent:#a855f7; --accent-dim:#7e3ff2; --accent-soft:#a855f71c;
+  --green:#4ade80; --red:#f87171; --amber:#facc15; --blue:#60a5fa;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+  --sans:"Segoe UI",Inter,system-ui,-apple-system,Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);display:flex;flex-direction:column}
+::selection{background:#a855f755}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#2a3044;border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:#3a4260}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- title bar ---------- */
+#titlebar{display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:none;user-select:none}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14.5px;letter-spacing:.2px}
+.logo .mark{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#a855f7,#5b21b6);display:grid;place-items:center;font:700 12px var(--mono);color:#fff;box-shadow:0 0 14px #a855f744}
+.logo b{color:var(--accent)}
+.logo .subtag{font:500 11.5px var(--mono);color:var(--faint)}
+.tb-pill{font:12px/1 var(--mono);color:var(--dim);border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:5px 10px;display:inline-flex;gap:7px;align-items:center;white-space:nowrap}
+.tb-pill select{all:unset;cursor:pointer;color:var(--text);font:12px/1 var(--mono);max-width:210px}
+.tb-pill select option{background:var(--panel)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+.dot.busy{background:var(--amber);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.spacer{flex:1}
+.tb-btn{font:600 12px var(--sans);border-radius:8px;padding:5px 10px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tb-btn:hover{border-color:var(--line2);color:var(--text)}
+.tb-btn.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.tb-btn.dirty{border-color:var(--amber);color:var(--amber)}
+
+/* ---------- main ---------- */
+#main{flex:1;display:flex;min-height:0}
+#sidebar{width:260px;flex:none;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+.sb-tabs{display:flex;border-bottom:1px solid var(--line);padding:0 8px;gap:4px}
+.sb-tab{all:unset;cursor:pointer;font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.5px;color:var(--faint);padding:9px 8px;border-bottom:2px solid transparent}
+.sb-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.sb-tools{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.sb-tools input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;color:var(--text);font:12px var(--mono);outline:none}
+.sb-tools input:focus{border-color:var(--accent)}
+.sb-tools button{all:unset;cursor:pointer;color:var(--dim);font-size:13px;padding:3px 6px;border-radius:5px}
+.sb-tools button:hover{color:var(--text);background:var(--panel2)}
+#tree,#searchResults{flex:1;overflow-y:auto;padding:4px 6px 12px}
+#searchPanel{display:none;flex:1;flex-direction:column;min-height:0}
+.tree-item{display:flex;align-items:center;gap:6px;padding:3.5px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;font-size:13px;color:var(--dim)}
+.tree-item:hover{background:var(--panel2);color:var(--text)}
+.tree-item.active{background:var(--accent-soft);color:var(--accent)}
+.tree-item .ico{width:16px;text-align:center;flex:none;font-size:12px}
+.tree-item .name{overflow:hidden;text-overflow:ellipsis;flex:1}
+.tree-item .git{font:700 10.5px var(--mono);margin-left:auto;padding-left:6px}
+.git-M{color:var(--amber)} .git-A{color:var(--green)} .git-Q{color:var(--blue)}
+.tree-children{padding-left:13px}
+.tree-children.collapsed{display:none}
+.search-hit{padding:6px 8px;border-radius:7px;cursor:pointer;margin-bottom:2px}
+.search-hit:hover{background:var(--panel2)}
+.search-hit .sh-path{font:600 11.5px var(--mono);color:var(--accent)}
+.search-hit .sh-line{font:11.5px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- editor + terminal ---------- */
+#editorCol{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+#tabs{display:flex;align-items:flex-end;gap:2px;height:36px;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+.tab{display:flex;align-items:center;gap:7px;height:32px;padding:0 12px;font:13px var(--sans);color:var(--dim);border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap;border:1px solid transparent;border-bottom:none}
+.tab:hover{color:var(--text);background:var(--panel2)}
+.tab.active{color:var(--text);background:var(--bg);border-color:var(--line);position:relative}
+.tab.active::after{content:"";position:absolute;top:-1px;left:0;right:0;height:2px;background:var(--accent)}
+.tab .close{all:unset;cursor:pointer;color:var(--faint);font-size:13px;padding:0 2px;border-radius:4px}
+.tab .close:hover{color:var(--red);background:#f8717122}
+.tab .dirty{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none}
+#editor{flex:1;min-height:0}
+#termDrawer{display:none;height:210px;flex:none;border-top:1px solid var(--line);background:#0b0c11;flex-direction:column}
+#termDrawer.open{display:flex}
+.term-head{display:flex;align-items:center;gap:10px;padding:5px 12px;background:var(--panel);border-bottom:1px solid var(--line);font:11.5px var(--mono);color:var(--dim)}
+#termOut{flex:1;overflow:auto;padding:8px 12px;font:12px/1.45 var(--mono);color:#cbd5e1;white-space:pre-wrap;word-break:break-word}
+.term-in{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--line);background:var(--bg)}
+.term-in span{color:var(--accent);font:700 13px var(--mono)}
+.term-in input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font:12.5px var(--mono)}
+#statusbar{display:flex;align-items:center;gap:14px;height:26px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);font:12px var(--mono);color:var(--dim);flex:none;user-select:none}
+#statusbar .sb{display:flex;gap:14px}
+
+/* ---------- right panel: chat ---------- */
+#chatPanel{width:420px;flex:none;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+.chat-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex:none}
+.chat-head .t{font-weight:650;font-size:13.5px}
+.chat-head .sub{font:11.5px var(--mono);color:var(--faint)}
+#chatScroll{flex:1;overflow-y:auto;padding:14px 14px 8px;display:flex;flex-direction:column;gap:12px}
+.welcome{text-align:center;padding:34px 10px;color:var(--dim)}
+.welcome .wmark{font:700 22px var(--mono);color:var(--accent);margin-bottom:8px}
+.welcome h3{font-size:17px;color:var(--text);margin-bottom:6px}
+.welcome p{font-size:12.5px;max-width:340px;margin:0 auto}
+.welcome code{font:12px var(--mono);background:var(--panel3);border:1px solid var(--line);padding:1px 6px;border-radius:6px;color:#d8c7ff}
+.msg-user{display:flex;gap:9px;align-items:flex-start}
+.msg-user .who{font:700 11px var(--mono);color:var(--accent);padding-top:5px;flex:none}
+.msg-user .bubble{background:var(--panel2);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:8px 12px;white-space:pre-wrap;word-break:break-word;font-size:13.5px}
+.msg-asst{font-size:13.5px}
+.msg-asst p{margin:0 0 8px}.msg-asst p:last-child{margin-bottom:0}
+.msg-asst code{font:12px var(--mono);background:var(--panel3);border:1px solid var(--line);padding:1px 5px;border-radius:5px;color:#d8c7ff}
+.msg-asst pre{position:relative;background:#0c0d13;border:1px solid var(--line);border-radius:9px;padding:11px 13px;overflow-x:auto;margin:0 0 9px}
+.msg-asst pre code{background:none;border:none;padding:0;color:var(--text)}
+.copy-btn{position:absolute;top:6px;right:6px;font:600 10.5px var(--mono);padding:2px 7px;border-radius:5px;border:1px solid var(--line2);background:var(--panel2);color:var(--dim);cursor:pointer}
+.copy-btn:hover{color:var(--text);border-color:var(--accent)}
+.msg-asst ul{margin:0 0 8px 18px}
+.msg-asst h1,.msg-asst h2,.msg-asst h3{font-size:14px;margin:10px 0 6px}
+.msg-asst a{color:var(--accent);text-decoration:none}
+.streaming::after{content:"▍";color:var(--accent);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.tool-row{border:1px solid var(--line);border-radius:9px;background:var(--panel2);overflow:hidden;font-size:12.5px}
+.tool-row .head{display:flex;align-items:center;gap:8px;padding:6px 10px;cursor:pointer;user-select:none}
+.tool-row .head:hover{background:var(--panel3)}
+.tool-row .bullet{width:7px;height:7px;border-radius:50%;background:var(--amber);flex:none}
+.tool-row.ok .bullet{background:var(--green)}
+.tool-row.err .bullet{background:var(--red)}
+.tool-row .name{font:600 12px var(--mono)}
+.tool-row .arg{font:11px var(--mono);color:var(--dim);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool-row .state{font:10.5px var(--mono);color:var(--faint)}
+.tool-row .body{display:none;border-top:1px solid var(--line);background:#0c0d13;padding:8px 10px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11px/1.5 var(--mono);color:#aab2c5}
+.tool-row.open .body{display:block}
+.plan{border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:9px 12px;font-size:12.5px}
+.plan .t{color:var(--dim);font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:5px}
+.plan .row{display:flex;gap:7px;padding:2px 0}
+.plan .st{width:13px;text-align:center;flex:none}
+.plan .done{color:var(--green)}.plan .prog{color:var(--accent)}.plan .pend{color:var(--faint)}
+.plan .row .done{text-decoration:line-through;color:var(--faint)}
+.note{color:var(--dim);font-size:12px;border:1px dashed var(--line);border-radius:8px;padding:6px 10px}
+.errline{color:var(--red);font-size:12.5px}
+.retryline{color:var(--amber);font:11.5px var(--mono)}
+.perm{border:1px solid var(--accent);border-radius:11px;background:linear-gradient(180deg,#1a1430,#16171d);padding:12px 14px;box-shadow:0 0 0 4px #a855f714}
+.perm h4{font-size:13px;margin-bottom:3px}
+.perm h4 span{color:var(--accent)}
+.perm .cmd{font:11.5px var(--mono);color:var(--dim);background:#0c0d13;border:1px solid var(--line);border-radius:7px;padding:7px 9px;margin:7px 0;white-space:pre-wrap;word-break:break-all;max-height:110px;overflow:auto}
+.perm .btns{display:flex;gap:8px;justify-content:flex-end}
+.btn{font:600 12.5px var(--sans);border-radius:7px;padding:7px 13px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
+.btn:hover{border-color:var(--faint)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-dim)}
+.btn.danger{color:var(--red)}
+.think{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:12.5px}
+.spin{color:var(--accent);animation:rot 1s steps(6) infinite;display:inline-block}
+@keyframes rot{to{transform:rotate(360deg)}}
+.chat-foot{flex:none;border-top:1px solid var(--line);padding:10px 12px}
+.composer{border:1px solid var(--line);border-radius:11px;background:var(--panel2);transition:border-color .15s,box-shadow .15s}
+.composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px #a855f722}
+.composer textarea{width:100%;background:transparent;border:none;outline:none;resize:none;color:var(--text);font:13.5px/1.5 var(--sans);padding:10px 12px 4px;max-height:160px;display:block}
+.composer .bar{display:flex;align-items:center;gap:8px;padding:5px 9px 8px 12px;color:var(--faint);font-size:11px}
+.composer .keys{flex:1}
+kbd{font:10.5px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--panel3);color:var(--dim)}
+.sendbtn{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:var(--accent);border:none;color:#fff;font-size:14px;cursor:pointer;padding:0}
+.sendbtn:disabled{opacity:.35;cursor:default}
+.sendbtn.stop{background:transparent;border:1px solid var(--red);color:var(--red)}
+
+/* ---------- quick open modal ---------- */
+#qoOverlay{display:none;position:fixed;inset:0;background:#00000080;z-index:50;align-items:flex-start;justify-content:center;padding-top:70px}
+#qoOverlay.open{display:flex}
+#qoModal{width:540px;max-width:92vw;background:var(--panel);border:1px solid var(--accent);border-radius:12px;box-shadow:0 16px 48px #000000aa;overflow:hidden}
+#qoInput{width:100%;padding:12px 14px;background:var(--panel2);border:none;border-bottom:1px solid var(--line);color:var(--text);font:14px var(--mono);outline:none}
+#qoList{max-height:320px;overflow-y:auto;padding:6px}
+.qo-item{padding:7px 10px;border-radius:7px;cursor:pointer;font:12.5px var(--mono);color:var(--dim);display:flex;justify-content:space-between}
+.qo-item.sel,.qo-item:hover{background:var(--accent-soft);color:var(--text)}
+
+@media (max-width:1100px){ #chatPanel{width:340px} #sidebar{width:210px} }
+</style>
+</head>
+<body>
+
+<div id="titlebar">
+  <div class="logo"><span class="mark">ib</span><span><b>ibex</b> <span class="subtag">GoatCode IDE</span></span></div>
+  <span class="tb-pill"><span class="dot" id="busyDot"></span><span id="statusTxt">ready</span></span>
+  <span class="tb-pill" id="gitPill" style="display:none"></span>
+  <button class="tb-btn" id="qoBtn" title="Quick Open (Ctrl+P)">⌘P Quick Open</button>
+  <button class="tb-btn" id="termBtn" title="Toggle Terminal (Ctrl+`)">&gt;_ Terminal</button>
+  <button class="tb-btn" id="saveBtn" title="Save Active File (Ctrl+S)">Save</button>
+  <div class="spacer"></div>
+  <span class="tb-pill" title="model">
+    <select id="modelSel"></select>
+  </span>
+  <span class="tb-pill" title="permission mode">
+    <select id="modeSel">
+      <option value="default">ask</option>
+      <option value="acceptEdits">accept edits</option>
+      <option value="plan">plan</option>
+      <option value="bypass">bypass</option>
+    </select>
+  </span>
+  <span class="tb-pill" id="costPill" title="session cost · context tokens">— · — tok</span>
+</div>
+
+<div id="main">
+  <div id="sidebar">
+    <div class="sb-tabs">
+      <button class="sb-tab active" data-sb="explorer">Explorer</button>
+      <button class="sb-tab" data-sb="search">Search</button>
+    </div>
+    <div id="explorerPanel" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div class="sb-tools">
+        <input id="treeFilter" placeholder="filter files…" />
+        <button id="refreshTree" title="refresh">⟳</button>
+      </div>
+      <div id="tree"></div>
+    </div>
+    <div id="searchPanel">
+      <div class="sb-tools">
+        <input id="searchQuery" placeholder="search workspace… (Enter)" />
+        <button id="searchRun" title="search">⌕</button>
+      </div>
+      <div id="searchResults"></div>
+    </div>
+  </div>
+
+  <div id="editorCol">
+    <div id="tabs"></div>
+    <div id="editor"></div>
+    <div id="termDrawer">
+      <div class="term-head">
+        <span>WORKSPACE TERMINAL</span>
+        <span class="spacer"></span>
+        <button class="tb-btn" id="termClear" style="padding:2px 8px;font-size:11px">Clear</button>
+        <button class="tb-btn" id="termClose" style="padding:2px 8px;font-size:11px">✕</button>
+      </div>
+      <div id="termOut">Ready. Run commands in workspace root (e.g. git status, cargo test, bun test).</div>
+      <div class="term-in">
+        <span>❯</span>
+        <input id="termInput" placeholder="run command…" />
+      </div>
+    </div>
+    <div id="statusbar">
+      <div class="sb"><span id="stPath">no file</span><span id="stLang"></span></div>
+      <div class="spacer"></div>
+      <div class="sb"><span id="stPos">Ln 1, Col 1</span><span id="stVersion"></span></div>
+    </div>
+  </div>
+
+  <div id="chatPanel">
+    <div class="chat-head">
+      <div>
+        <div class="t">ibex Agent</div>
+        <div class="sub" id="chatSub">same engine as the terminal</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="tb-btn" id="newChatBtn" title="Start New Session">+ New</button>
+    </div>
+    <div id="chatScroll">
+      <div class="welcome" id="chatWelcome">
+        <div class="wmark">ibex</div>
+        <h3>What should we build?</h3>
+        <p>Ask the agent to edit files, run commands, or explain code. Edits sync directly into Monaco; press <kbd>Ctrl+P</kbd> for Quick Open or <kbd>Ctrl+`</kbd> for Terminal.</p>
+      </div>
+    </div>
+    <div class="chat-foot">
+      <div class="composer">
+        <textarea id="chatInput" rows="1" placeholder="ask ibex… (Enter to send)"></textarea>
+        <div class="bar">
+          <span class="keys"><kbd>Enter</kbd> send · <kbd>Shift+Enter</kbd> newline</span>
+          <button class="sendbtn" id="chatSend" title="Send">↑</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="qoOverlay">
+  <div id="qoModal">
+    <input id="qoInput" placeholder="Type filename to open… (Esc to close)" />
+    <div id="qoList"></div>
+  </div>
+</div>
+
+<script src="/vendor/vs/loader.js"></script>
+<script src="/vendor/marked.umd.js"></script>
+<script>
+const TOKEN = new URLSearchParams(location.search).get("token");
+const $ = (s) => document.querySelector(s);
+const API = (path, opts={}) => fetch(path, { ...opts, headers: { "content-type": "application/json", "x-goat-token": TOKEN, ...(opts.headers||{}) } });
+
+/* ================= Monaco ================= */
+let editor = null;
+let models = new Map();
+let tabs = [];
+let activePath = null;
+let allFlatFiles = [];
+let gitChanges = {};
+
+require.config({ paths: { vs: "/vendor/vs" } });
+require(["vs/editor/editor.main"], () => {
+  monaco.editor.defineTheme("goat-noir", {
+    base: "vs-dark",
+    inherit: true,
+    rules: [
+      { token: "comment", foreground: "5b6377", fontStyle: "italic" },
+      { token: "keyword", foreground: "c084fc" },
+      { token: "string", foreground: "4ade80" },
+      { token: "number", foreground: "fbbf24" },
+      { token: "type", foreground: "60a5fa" },
+      { token: "function", foreground: "a855f7" },
+      { token: "variable", foreground: "e8eaf0" },
+    ],
+    colors: {
+      "editor.background": "#090a0f",
+      "editor.foreground": "#e8eaf0",
+      "editorLineNumber.foreground": "#3a3f52",
+      "editorLineNumber.activeForeground": "#a855f7",
+      "editor.selectionBackground": "#a855f744",
+      "editor.lineHighlightBackground": "#14161f",
+      "editorCursor.foreground": "#a855f7",
+      "editorIndentGuide.background1": "#22242e",
+      "editorIndentGuide.activeBackground1": "#3a3f52",
+      "editorGutter.background": "#090a0f",
+      "editorWidget.background": "#12141c",
+      "editorWidget.border": "#32374a",
+      "scrollbarSlider.background": "#2a304488",
+      "scrollbarSlider.hoverBackground": "#3a426088",
+    },
+  });
+  editor = monaco.editor.create(document.getElementById("editor"), {
+    theme: "goat-noir",
+    automaticLayout: true,
+    fontSize: 13.5,
+    fontFamily: 'ui-monospace, "Cascadia Code", Consolas, "SF Mono", Menlo, monospace',
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    smoothScrolling: true,
+    cursorBlinking: "phase",
+    renderLineHighlight: "all",
+    padding: { top: 10 },
+    bracketPairColorization: { enabled: true },
+  });
+  editor.onDidChangeCursorPosition((e) => {
+    $("#stPos").textContent = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
+  });
+  window.IDE_READY = true;
+});
+
+function langOf(path) {
+  const ext = path.slice(path.lastIndexOf(".")).toLowerCase();
+  const map = {
+    ".ts": "typescript", ".tsx": "typescript", ".js": "javascript", ".jsx": "javascript",
+    ".mjs": "javascript", ".cjs": "javascript", ".py": "python", ".rs": "rust", ".go": "go",
+    ".java": "java", ".c": "c", ".h": "c", ".cpp": "cpp", ".hpp": "cpp", ".cs": "csharp",
+    ".rb": "ruby", ".php": "php", ".swift": "swift", ".md": "markdown", ".html": "html",
+    ".css": "css", ".scss": "scss", ".less": "less", ".json": "json", ".yml": "yaml",
+    ".yaml": "yaml", ".toml": "ini", ".ini": "ini", ".sql": "sql", ".sh": "shell",
+    ".bash": "shell", ".xml": "xml", ".svg": "xml", ".vue": "html", ".svelte": "html",
+  };
+  return map[ext] || "plaintext";
+}
+
+async function openFile(path, lineNum) {
+  if (models.has(path)) {
+    activateTab(path);
+    if (lineNum && editor) { editor.revealLineInCenter(lineNum); editor.setPosition({ lineNumber: lineNum, column: 1 }); }
+    return;
+  }
+  const r = await API(`/api/file?path=${encodeURIComponent(path)}`);
+  const d = await r.json();
+  if (d.error) { addNote("✗ " + d.error, "errline"); return; }
+  const model = monaco.editor.createModel(d.content, langOf(path), monaco.Uri.parse("file:///" + path));
+  models.set(path, model);
+  model.onDidChangeContent(() => { markDirty(path, true); renderTabs(); });
+  model.updateOptions({ tabSize: 2 });
+  tabs.push({ path, dirty: false });
+  activateTab(path);
+  if (lineNum && editor) { editor.revealLineInCenter(lineNum); editor.setPosition({ lineNumber: lineNum, column: 1 }); }
+}
+
+async function reloadOpenCleanTabs() {
+  for (const t of tabs) {
+    if (t.dirty) continue;
+    try {
+      const r = await API(`/api/file?path=${encodeURIComponent(t.path)}`);
+      const d = await r.json();
+      if (typeof d.content === "string") {
+        const m = models.get(t.path);
+        if (m && m.getValue() !== d.content) m.setValue(d.content);
+        markDirty(t.path, false);
+      }
+    } catch { /* ignore */ }
+  }
+  renderTabs();
+}
+
+function activateTab(path) {
+  activePath = path;
+  const model = models.get(path);
+  if (editor && model) editor.setModel(model);
+  $("#stPath").textContent = path || "no file";
+  $("#stLang").textContent = !path || langOf(path) === "plaintext" ? "" : langOf(path);
+  renderTabs();
+  document.querySelectorAll(".tree-item").forEach((el) =>
+    el.classList.toggle("active", el.dataset.path === path));
+}
+
+function closeTab(path) {
+  const t = tabs.find(x => x.path === path);
+  if (!t) return;
+  if (t.dirty && !confirm(`${path} has unsaved changes — close anyway?`)) return;
+  tabs = tabs.filter(x => x.path !== path);
+  models.get(path)?.dispose();
+  models.delete(path);
+  if (activePath === path) activateTab(tabs.length ? tabs[tabs.length-1].path : null);
+  if (!activePath && editor) editor.setModel(null);
+  renderTabs();
+}
+
+function markDirty(path, d) { const t = tabs.find(x => x.path === path); if (t) t.dirty = d; }
+function renderTabs() {
+  const el = $("#tabs");
+  el.innerHTML = "";
+  let activeDirty = false;
+  for (const t of tabs) {
+    if (t.path === activePath && t.dirty) activeDirty = true;
+    const tab = document.createElement("div");
+    tab.className = "tab" + (t.path === activePath ? " active" : "");
+    tab.innerHTML = `<span>${esc(t.path.split("/").pop())}</span>${t.dirty ? '<span class="dirty" title="unsaved"></span>' : ""}<button class="close" title="close">✕</button>`;
+    tab.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") activateTab(t.path); });
+    tab.querySelector(".close").addEventListener("click", () => closeTab(t.path));
+    el.appendChild(tab);
+  }
+  $("#saveBtn").classList.toggle("dirty", activeDirty);
+}
+
+async function saveActive() {
+  if (!activePath) return;
+  const model = models.get(activePath);
+  if (!model) return;
+  const r = await API("/api/file", { method: "POST", body: JSON.stringify({ path: activePath, content: model.getValue() }) });
+  const d = await r.json();
+  if (d.error) { addNote("✗ " + d.error, "errline"); return; }
+  markDirty(activePath, false);
+  renderTabs();
+  loadGit();
+}
+$("#saveBtn").addEventListener("click", saveActive);
+
+/* ================= Sidebar Tabs + Tree + Search ================= */
+function esc(s) { const d = document.createElement("div"); d.textContent = String(s ?? ""); return d.innerHTML; }
+
+document.querySelectorAll(".sb-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".sb-tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.sb;
+    $("#explorerPanel").style.display = tab === "explorer" ? "flex" : "none";
+    $("#searchPanel").style.display = tab === "search" ? "flex" : "none";
+    if (tab === "search") $("#searchQuery").focus();
+  });
+});
+
+let cachedTree = [];
+function flattenFiles(nodes) {
+  let out = [];
+  for (const n of nodes) {
+    if (n.dir) out = out.concat(flattenFiles(n.children || []));
+    else out.push(n.path);
+  }
+  return out;
+}
+
+async function loadGit() {
+  try {
+    const r = await API("/api/git");
+    if (!r.ok) return;
+    const d = await r.json();
+    gitChanges = d.changes || {};
+    const gp = $("#gitPill");
+    if (d.branch) {
+      const cnt = Object.keys(gitChanges).length;
+      gp.textContent = cnt ? `⎇ ${d.branch} (${cnt})` : `⎇ ${d.branch}`;
+      gp.style.display = "inline-flex";
+    } else {
+      gp.style.display = "none";
+    }
+    renderTree();
+  } catch { /* ignore */ }
+}
+
+async function loadTree() {
+  const r = await API("/api/tree");
+  const d = await r.json();
+  cachedTree = d.tree || [];
+  allFlatFiles = flattenFiles(cachedTree);
+  renderTree();
+  loadGit();
+}
+
+function renderTree() {
+  const q = ($("#treeFilter").value || "").trim().toLowerCase();
+  const el = $("#tree");
+  el.innerHTML = "";
+  if (q) {
+    const hits = allFlatFiles.filter((p) => p.toLowerCase().includes(q)).slice(0, 120);
+    for (const p of hits) {
+      const item = document.createElement("div");
+      item.className = "tree-item" + (p === activePath ? " active" : "");
+      item.dataset.path = p;
+      const g = gitChanges[p];
+      item.innerHTML = `<span class="ico">${fileIcon(p)}</span><span class="name">${esc(p)}</span>${g ? `<span class="git git-${g === "?" ? "Q" : g}">${esc(g)}</span>` : ""}`;
+      item.addEventListener("click", () => openFile(p));
+      el.appendChild(item);
+    }
+    return;
+  }
+  el.appendChild(renderNodes(cachedTree, 0));
+}
+
+function renderNodes(nodes, depth) {
+  const frag = document.createDocumentFragment();
+  for (const n of nodes) {
+    const item = document.createElement("div");
+    item.className = "tree-item" + (n.path === activePath ? " active" : "");
+    item.dataset.path = n.path;
+    const g = !n.dir ? gitChanges[n.path] : null;
+    item.innerHTML = `<span class="ico">${n.dir ? "📁" : fileIcon(n.name)}</span><span class="name">${esc(n.name)}</span>${g ? `<span class="git git-${g === "?" ? "Q" : g}">${esc(g)}</span>` : ""}`;
+    item.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (n.dir) {
+        const ch = item.querySelector(".tree-children");
+        if (ch) ch.classList.toggle("collapsed");
+      } else openFile(n.path);
+    });
+    if (n.dir && n.children?.length && depth < 3) {
+      const ch = document.createElement("div");
+      ch.className = "tree-children";
+      ch.appendChild(renderNodes(n.children, depth + 1));
+      item.appendChild(ch);
+    }
+    frag.appendChild(item);
+  }
+  return frag;
+}
+function fileIcon(name) {
+  const ext = name.slice(name.lastIndexOf(".")).toLowerCase();
+  const icons = { ".ts":"🟦",".tsx":"🟦",".js":"🟨",".jsx":"🟨",".json":"🔧",".md":"📝",".py":"🐍",
+    ".html":"🌐",".css":"🎨",".rs":"🦀",".go":"🐹",".sh":"💻",".yml":"⚙️",".yaml":"⚙️",".toml":"⚙️",".lock":"🔒" };
+  return icons[ext] || "📄";
+}
+$("#treeFilter").addEventListener("input", renderTree);
+$("#refreshTree").addEventListener("click", loadTree);
+
+async function runWorkspaceSearch() {
+  const q = $("#searchQuery").value.trim();
+  const box = $("#searchResults");
+  if (!q) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="note" style="margin:6px">Searching…</div>`;
+  const r = await API(`/api/search?q=${encodeURIComponent(q)}`);
+  const d = await r.json();
+  box.innerHTML = "";
+  const hits = d.hits || [];
+  if (!hits.length) { box.innerHTML = `<div class="note" style="margin:6px">No matches</div>`; return; }
+  for (const h of hits) {
+    const row = document.createElement("div");
+    row.className = "search-hit";
+    row.innerHTML = `<div class="sh-path">${esc(h.path)}:${h.line}</div><div class="sh-line">${esc(h.text)}</div>`;
+    row.addEventListener("click", () => openFile(h.path, h.line));
+    box.appendChild(row);
+  }
+}
+$("#searchRun").addEventListener("click", runWorkspaceSearch);
+$("#searchQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") runWorkspaceSearch(); });
+
+/* ================= Quick Open (Ctrl+P) ================= */
+let qoSel = 0, qoMatches = [];
+function openQuickOpen() {
+  $("#qoOverlay").classList.add("open");
+  $("#qoInput").value = "";
+  renderQuickOpen();
+  $("#qoInput").focus();
+}
+function closeQuickOpen() { $("#qoOverlay").classList.remove("open"); }
+function renderQuickOpen() {
+  const q = $("#qoInput").value.trim().toLowerCase();
+  qoMatches = allFlatFiles.filter((p) => !q || p.toLowerCase().includes(q)).slice(0, 30);
+  qoSel = Math.min(qoSel, Math.max(0, qoMatches.length - 1));
+  const list = $("#qoList");
+  list.innerHTML = "";
+  qoMatches.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.className = "qo-item" + (i === qoSel ? " sel" : "");
+    row.innerHTML = `<span>${esc(p)}</span><span>${esc(gitChanges[p] || "")}</span>`;
+    row.addEventListener("click", () => { closeQuickOpen(); openFile(p); });
+    list.appendChild(row);
+  });
+}
+$("#qoBtn").addEventListener("click", openQuickOpen);
+$("#qoOverlay").addEventListener("click", (e) => { if (e.target.id === "qoOverlay") closeQuickOpen(); });
+$("#qoInput").addEventListener("input", () => { qoSel = 0; renderQuickOpen(); });
+$("#qoInput").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeQuickOpen();
+  else if (e.key === "ArrowDown") { e.preventDefault(); qoSel = Math.min(qoMatches.length - 1, qoSel + 1); renderQuickOpen(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); qoSel = Math.max(0, qoSel - 1); renderQuickOpen(); }
+  else if (e.key === "Enter" && qoMatches[qoSel]) { closeQuickOpen(); openFile(qoMatches[qoSel]); }
+});
+
+/* ================= Terminal Drawer ================= */
+let termHist = [], termHistIdx = -1;
+function toggleTerminal(force) {
+  const d = $("#termDrawer");
+  const next = typeof force === "boolean" ? force : !d.classList.contains("open");
+  d.classList.toggle("open", next);
+  $("#termBtn").classList.toggle("active", next);
+  if (next) $("#termInput").focus();
+}
+$("#termBtn").addEventListener("click", () => toggleTerminal());
+$("#termClose").addEventListener("click", () => toggleTerminal(false));
+$("#termClear").addEventListener("click", () => { $("#termOut").textContent = ""; });
+$("#termInput").addEventListener("keydown", async (e) => {
+  if (e.key === "ArrowUp" && termHist.length) {
+    termHistIdx = termHistIdx < 0 ? termHist.length - 1 : Math.max(0, termHistIdx - 1);
+    $("#termInput").value = termHist[termHistIdx];
+    return;
+  }
+  if (e.key === "ArrowDown" && termHistIdx >= 0) {
+    termHistIdx++;
+    $("#termInput").value = termHistIdx >= termHist.length ? (termHistIdx = -1, "") : termHist[termHistIdx];
+    return;
+  }
+  if (e.key !== "Enter") return;
+  const cmd = $("#termInput").value.trim();
+  if (!cmd) return;
+  termHist.push(cmd); termHistIdx = -1;
+  $("#termInput").value = "";
+  const out = $("#termOut");
+  out.textContent += `\n$ ${cmd}\n`;
+  out.scrollTop = out.scrollHeight;
+  try {
+    const r = await API("/api/exec", { method: "POST", body: JSON.stringify({ command: cmd }) });
+    const d = await r.json();
+    out.textContent += (d.output || `(exit ${d.exitCode})`) + "\n";
+  } catch (err) {
+    out.textContent += `error: ${err}\n`;
+  }
+  out.scrollTop = out.scrollHeight;
+  loadTree();
+});
+
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveActive(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") { e.preventDefault(); openQuickOpen(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === "`") { e.preventDefault(); toggleTerminal(); }
+});
+
+/* ================= chat / agent ================= */
+const chatScroll = $("#chatScroll");
+const chatInput = $("#chatInput");
+let busy = false, currentAsst = null, currentPlan = null, toolRows = new Map();
+
+marked.setOptions({ breaks: false, gfm: true });
+function mdRender(t) { return marked.parse(t, { async: false }); }
+function enhanceCodeBlocks(container) {
+  container.querySelectorAll("pre").forEach((pre) => {
+    if (pre.querySelector(".copy-btn")) return;
+    const btn = document.createElement("button");
+    btn.className = "copy-btn";
+    btn.textContent = "Copy";
+    btn.onclick = () => {
+      const code = pre.querySelector("code")?.textContent || pre.textContent;
+      navigator.clipboard?.writeText(code);
+      btn.textContent = "Copied";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+    };
+    pre.appendChild(btn);
+  });
+}
+
+function stick() { chatScroll.scrollTop = chatScroll.scrollHeight; }
+function killWelcome() { const w = $("#chatWelcome"); if (w) w.remove(); }
+function el(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; }
+
+function addUser(text) {
+  killWelcome(); closeAsst();
+  chatScroll.appendChild(el(`<div class="msg-user"><span class="who">you</span><div class="bubble">${esc(text)}</div></div>`));
+  stick();
+}
+function ensureAsst() {
+  if (currentAsst) return currentAsst;
+  const wrap = el(`<div class="msg-asst"><div class="md"></div></div>`);
+  chatScroll.appendChild(wrap);
+  currentAsst = { el: wrap, md: wrap.firstChild, raw: "" };
+  return currentAsst;
+}
+function closeAsst() {
+  if (currentAsst) {
+    currentAsst.el.classList.remove("streaming");
+    enhanceCodeBlocks(currentAsst.md);
+    currentAsst = null;
+  }
+}
+function appendAsst(txt) {
+  killWelcome();
+  const a = ensureAsst();
+  a.raw += txt; a.md.innerHTML = mdRender(a.raw);
+  enhanceCodeBlocks(a.md);
+  a.el.classList.add("streaming");
+  stick();
+}
+function addNote(text, cls) { killWelcome(); closeAsst(); chatScroll.appendChild(el(`<div class="${cls || "note"}">${esc(text)}</div>`)); stick(); }
+
+function toolRow(name, args) {
+  killWelcome(); closeAsst();
+  const argStr = String(args.path ?? args.command ?? args.pattern ?? args.query ?? args.url ?? args.prompt ?? JSON.stringify(args)).slice(0, 120);
+  const row = el(`<div class="tool-row run"><div class="head"><span class="bullet"></span><span class="name">${esc(name)}</span><span class="arg">${esc(argStr)}</span><span class="state">running…</span></div><div class="body"></div></div>`);
+  row.querySelector(".head").addEventListener("click", () => row.classList.toggle("open"));
+  chatScroll.appendChild(row); stick();
+  return row;
+}
+function toolDone(row, result, ok) {
+  row.classList.remove("run"); row.classList.add(ok ? "ok" : "err");
+  row.querySelector(".state").textContent = ok ? "done" : "failed";
+  row.querySelector(".body").textContent = result || "";
+  if (ok && ["write", "edit", "multiedit", "undo"].includes(row._tool)) {
+    loadTree();
+    reloadOpenCleanTabs();
+  }
+}
+function renderPlan(todos) {
+  if (currentPlan) currentPlan.remove();
+  currentPlan = el(`<div class="plan"><div class="t">Plan · ${todos.filter(t=>t.status==="completed").length}/${todos.length}</div><div class="rows"></div></div>`);
+  currentPlan.querySelector(".rows").innerHTML = todos.map(t =>
+    `<div class="row"><span class="st ${t.status==="completed"?"done":t.status==="in_progress"?"prog":"pend"}">${t.status==="completed"?"✔":t.status==="in_progress"?"▸":"○"}</span><span class="${t.status}">${esc(t.status==="in_progress"?t.activeForm:t.content)}</span></div>`).join("");
+  chatScroll.appendChild(currentPlan); stick();
+}
+
+let thinkEl = null;
+function setBusy(b) {
+  busy = b;
+  $("#busyDot").classList.toggle("busy", b);
+  $("#statusTxt").textContent = b ? "working…" : "ready";
+  const sb = $("#chatSend");
+  sb.classList.toggle("stop", b);
+  sb.textContent = b ? "■" : "↑";
+  if (b && !thinkEl) { thinkEl = el(`<div class="think"><span class="spin">✳</span><span>thinking</span></div>`); chatScroll.appendChild(thinkEl); stick(); }
+  if (!b && thinkEl) { thinkEl.remove(); thinkEl = null; }
+}
+
+function showPerm(p) {
+  killWelcome(); closeAsst();
+  const a = p.args || {};
+  const detail = String(a.command ?? a.path ?? a.url ?? JSON.stringify(a)).slice(0, 500);
+  const card = el(`<div class="perm">
+    <h4>Allow <span>${esc(p.tool)}</span>?</h4>
+    <div class="cmd">${esc(detail)}</div>
+    <div class="btns"><button class="btn danger deny">Deny</button><button class="btn primary allow">Allow</button></div>
+  </div>`);
+  card.querySelector(".allow").onclick = () => { card.remove(); API("/api/action", { method: "POST", body: JSON.stringify({ action: "permission", id: p.id, allow: true }) }); };
+  card.querySelector(".deny").onclick = () => { card.remove(); API("/api/action", { method: "POST", body: JSON.stringify({ action: "permission", id: p.id, allow: false }) }); };
+  chatScroll.appendChild(card); stick();
+}
+
+function applyState(s) {
+  $("#modeSel").value = s.mode || "default";
+  if (Array.isArray(s.models) && s.models.length) {
+    const sel = $("#modelSel");
+    sel.innerHTML = s.models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+    sel.value = s.model;
+  } else if (s.model) {
+    $("#modelSel").innerHTML = `<option value="${esc(s.model)}">${esc(s.model)}</option>`;
+  }
+  $("#costPill").textContent = (s.cost != null ? "$" + (s.cost < .01 ? s.cost.toFixed(4) : s.cost.toFixed(2)) : "—") + " · " + Math.round((s.contextTokens||0)/100)/10 + "k tok";
+  $("#stVersion").textContent = "v" + s.version;
+  $("#chatSub").textContent = `${s.model}`;
+  setBusy(!!s.busy);
+}
+
+/* SSE */
+function connect() {
+  const es = new EventSource(`/api/events?token=${TOKEN}`);
+  es.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    switch (m.kind) {
+      case "hello": applyState(m.state); break;
+      case "state": applyState(m); break;
+      case "user": addUser(m.text); break;
+      case "agent": {
+        const ev = m.ev;
+        if (ev.kind === "text") appendAsst(ev.text);
+        else if (ev.kind === "tool_start") { const row = toolRow(ev.tool, ev.args || {}); row._tool = ev.tool; row._out = ""; toolRows.set(ev.callId ?? toolRows.size, row); }
+        else if (ev.kind === "tool_output") {
+          const row = toolRows.get(ev.callId);
+          if (row) {
+            row._out = ((row._out || "") + ev.text).split("\n").slice(-8).join("\n");
+            row.classList.add("open");
+            const body = row.querySelector(".body");
+            body.textContent = row._out;
+            body.scrollTop = body.scrollHeight;
+            stick();
+          }
+        }
+        else if (ev.kind === "tool_end") {
+          const row = toolRows.get(ev.callId) ?? [...toolRows.values()].pop();
+          if (row) toolDone(row, ev.result, ev.ok);
+        }
+        else if (ev.kind === "todo") renderPlan(ev.todos);
+        else if (ev.kind === "retry") addNote(`↻ retrying in ${(ev.waitMs/1000).toFixed(1)}s — ${ev.reason}`, "retryline");
+        else if (ev.kind === "done") closeAsst();
+        break;
+      }
+      case "permission": showPerm(m); break;
+      case "error": addNote("✗ " + m.text, "errline"); break;
+    }
+  };
+  es.onerror = () => {};
+}
+
+/* composer */
+chatInput.addEventListener("input", () => { chatInput.style.height = "auto"; chatInput.style.height = Math.min(chatInput.scrollHeight, 160) + "px"; });
+chatInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+});
+$("#chatSend").addEventListener("click", () => { busy ? API("/api/action", { method: "POST", body: JSON.stringify({ action: "stop" }) }) : sendChat(); });
+function sendChat() {
+  const v = chatInput.value.trim();
+  if (!v || busy) return;
+  chatInput.value = ""; chatInput.style.height = "auto";
+  API("/api/action", { method: "POST", body: JSON.stringify({ action: "prompt", text: v }) });
+}
+$("#modeSel").addEventListener("change", (e) => API("/api/action", { method: "POST", body: JSON.stringify({ action: "mode", mode: e.target.value }) }));
+$("#modelSel").addEventListener("change", (e) => API("/api/action", { method: "POST", body: JSON.stringify({ action: "model", model: e.target.value }) }));
+$("#newChatBtn").addEventListener("click", async () => {
+  if (busy) return;
+  await API("/api/action", { method: "POST", body: JSON.stringify({ action: "new_session" }) });
+  chatScroll.innerHTML = `<div class="note">Started a new session.</div>`;
+});
+
+async function loadModels() {
+  try {
+    const r = await API("/api/state");
+    const d = await r.json();
+    applyState(d);
+  } catch { /* ignore */ }
+}
+
+connect(); loadTree(); loadModels();
+</script>
+</body>
+</html>
