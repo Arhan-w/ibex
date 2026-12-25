@@ -195,6 +195,7 @@ export function loadConfig(projectDir: string = process.cwd()): GoatConfig {
       return Number.isFinite(n) && n > 0 ? n : undefined;
     })(),
     autoTitle: Boolean(data.auto_title ?? data.autoTitle ?? false),
+    onboardingComplete: Boolean(data.onboarding_complete ?? data.onboardingComplete ?? false),
   };
   for (const [pid, ed] of Object.entries<any>(data.endpoints ?? {})) {
     if (ed && typeof ed === "object") cfg.endpoints[pid] = endpointFrom(pid, ed);
@@ -280,6 +281,8 @@ export function saveConfig(cfg: GoatConfig): void {
   else delete payload.budget_usd;
   if (cfg.autoTitle) payload.auto_title = true;
   else delete payload.auto_title;
+  if (cfg.onboardingComplete) payload.onboarding_complete = true;
+  else delete payload.onboarding_complete;
   writeFileSync(configPath(), JSON.stringify(payload, null, 2), "utf8");
 }
 
