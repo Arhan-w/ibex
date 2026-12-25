@@ -1748,6 +1748,28 @@ describe("config persistence", () => {
     delete process.env.GOAT_TEMPERATURE;
     delete process.env.GOAT_MAX_STEPS;
   });
+
+  test("onboarding_complete round-trips through loadConfig/saveConfig", async () => {
+    const { loadConfig, saveConfig, configPath } = await import("../src/config.ts");
+    // absent -> false, so the first-run wizard still shows for new users
+    expect(loadConfig(home).onboardingComplete).toBe(false);
+    // snake_case (written by the Rust core) and camelCase are both accepted
+    writeFileSync(join(home, "config.json"), JSON.stringify({ onboarding_complete: true }));
+    expect(loadConfig(home).onboardingComplete).toBe(true);
+    writeFileSync(join(home, "config.json"), JSON.stringify({ onboardingComplete: true }));
+    expect(loadConfig(home).onboardingComplete).toBe(true);
+    // saveConfig persists it as onboarding_complete, so the wizard doesn't re-run
+    const cfg = loadConfig(home);
+    saveConfig(cfg);
+    const saved = JSON.parse(readFileSync(configPath(), "utf8"));
+    expect(saved.onboarding_complete).toBe(true);
+    expect(loadConfig(home).onboardingComplete).toBe(true);
+    // false -> key removed, not written as false
+    cfg.onboardingComplete = false;
+    saveConfig(cfg);
+    const saved2 = JSON.parse(readFileSync(configPath(), "utf8"));
+    expect(saved2.onboarding_complete).toBeUndefined();
+  });
 });
 
 // ---------- sessions ----------
